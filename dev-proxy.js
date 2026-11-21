@@ -3,7 +3,14 @@ const https = require('https');
 const url = require('url');
 
 const PORT = 8089;
-const TARGET_HOST = 'time.usintellix.com';
+
+// When local Apache is active with /time_system/time, use local backend for complete data control
+const USE_LOCAL = true;
+const LOCAL_HOST = '127.0.0.1';
+const LOCAL_PORT = 80;
+const LOCAL_PREFIX = '/time_system/time';
+
+const REMOTE_HOST = 'time.usintellix.com';
 
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
@@ -18,7 +25,7 @@ const server = http.createServer((req, res) => {
   }
 
   const parsedUrl = url.parse(req.url);
-  const targetPath = parsedUrl.path;
+  const targetPath = USE_LOCAL ? (LOCAL_PREFIX + parsedUrl.path) : parsedUrl.path;
 
   let cookie = req.headers['cookie'] || '';
   const xSession = req.headers['x-session-id'];
@@ -28,7 +35,7 @@ const server = http.createServer((req, res) => {
 
   const outgoingHeaders = {
     ...req.headers,
-    host: TARGET_HOST,
+    host: USE_LOCAL ? `${LOCAL_HOST}:${LOCAL_PORT}` : REMOTE_HOST,
     'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     accept: 'application/json, text/plain, */*',
   };
@@ -39,14 +46,15 @@ const server = http.createServer((req, res) => {
   delete outgoingHeaders['x-session-id'];
 
   const options = {
-    hostname: TARGET_HOST,
-    port: 443,
+    hostname: USE_LOCAL ? LOCAL_HOST : REMOTE_HOST,
+    port: USE_LOCAL ? LOCAL_PORT : 443,
     path: targetPath,
     method: req.method,
     headers: outgoingHeaders,
   };
 
-  const proxyReq = https.request(options, (proxyRes) => {
+  const client = USE_LOCAL ? http : https;
+  const proxyReq = client.request(options, (proxyRes) => {
     const headers = { ...proxyRes.headers };
     delete headers['access-control-allow-origin'];
     delete headers['access-control-allow-credentials'];
@@ -64,5 +72,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Local Web API Proxy listening on http://localhost:${PORT}`);
+  console.log(`Local Web API Proxy listening on http://localhost:${PORT} (target: ${USE_LOCAL ? LOCAL_HOST + LOCAL_PREFIX : REMOTE_HOST})`);
 });
